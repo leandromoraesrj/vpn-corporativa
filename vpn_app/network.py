@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import re
 import socket
 import subprocess
@@ -162,9 +163,14 @@ def public_ip(cache_seconds: int = 60) -> str:
 
 
 def internet_available() -> bool:
-    """Confirma acesso externo sem depender de DNS."""
-    try:
-        with socket.create_connection(("1.1.1.1", 443), timeout=3):
-            return True
-    except OSError:
-        return False
+    """Confirma acesso por destinos independentes do peer reservado pelo F5."""
+    def probe(address: str) -> bool:
+        try:
+            with socket.create_connection((address, 443), timeout=3):
+                return True
+        except OSError:
+            return False
+
+    # Paralelismo mantém o limite de aproximadamente três segundos se ambos falharem.
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        return any(executor.map(probe, ("8.8.8.8", "1.0.0.1")))

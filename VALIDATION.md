@@ -1,5 +1,15 @@
 # Registro de validação
 
+## Versão 1.1.6 — 02/12/2026
+
+- 233 testes aprovados, incluindo falha isolada de uma sonda, indisponibilidade
+  dos dois destinos e execução concorrente sem usar o peer do F5.
+- A oscilação anterior foi reproduzida com duas VPNs ativas: o antigo alvo
+  `1.1.1.1` foi roteado pelo F5 e falhou em três de seis sondagens, enquanto
+  outro destino externo respondeu às seis. Nenhuma rota foi alterada.
+- A nova implementação foi ensaiada na mesma topologia, com os dois túneis
+  preservados. Sintaxe Python/Bash, manifesto e diff validados.
+
 ## Versão 1.1.5 — 02/12/2026
 
 - 230 testes aprovados, incluindo rejeição de CA sem confiança prévia,
@@ -15,7 +25,9 @@
   CA válida, hostname válido, pin correspondente e ausência de fallback/avisos
   TLS. Os três avisos remanescentes se referiam à VPN principal desconectada
   e a testes ignorados nesse estado; não eram avisos de certificado.
-- Não foi feita autenticação real na VPN principal após essa atualização.
+- Em validação posterior, a VPN principal autenticou e abriu o túnel com split
+  tunneling, coexistindo com o F5. O novo diagnóstico completo retornou zero
+  falhas e zero avisos, incluindo o certificado.
 
 ## Versão 1.1.4 — 02/12/2026
 

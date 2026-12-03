@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.6 — 2026-12-02
+
+- Removido o peer `1.1.1.1` do F5 das sondagens de Internet.
+- Monitoramento com dois destinos independentes, sondados em paralelo, e
+  diagnóstico alinhado para evitar falso estado de Internet indisponível.
+
 ## 1.1.5 — 2026-12-02
 
 - Intermediários públicos suplementares, validados contra as raízes atuais do

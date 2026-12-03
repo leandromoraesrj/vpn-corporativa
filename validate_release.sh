@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 
-printf '== Validação VPN Corporativa 1.1.5 — Produção ==\n'
+printf '== Validação VPN Corporativa 1.1.6 — Produção ==\n'
 python3 - <<'PY'
 import ast
 from pathlib import Path

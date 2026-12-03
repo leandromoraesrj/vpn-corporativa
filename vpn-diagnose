@@ -517,7 +517,7 @@ else
     ok "A rota padrão permanece fora da VPN principal."
 fi
 
-for ip in 1.1.1.1 8.8.8.8; do
+for ip in 8.8.8.8 1.0.0.1; do
     dev=$(route_dev "$ip")
 
     if [[ -z "$dev" ]]; then
@@ -534,7 +534,7 @@ for ip in 1.1.1.1 8.8.8.8; do
 done
 
 INTERNET_AVAILABLE=0
-if tcp_test 1.1.1.1 443; then
+if tcp_test 8.8.8.8 443 || tcp_test 1.0.0.1 443; then
     INTERNET_AVAILABLE=1
     ok "Conectividade TCP externa disponível."
 else

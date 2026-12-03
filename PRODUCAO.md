@@ -1,8 +1,8 @@
-# Centro de Controle da Rede e VPN 1.1.5 — Produção
+# Centro de Controle da Rede e VPN 1.1.6 — Produção
 
-Esta é a versão 1.1.5, com cadeia suplementar verificada contra as raízes do
-sistema para conexão e diagnóstico, preservando a validação de hostname e pin.
-Inclui a recuperação de DNS e a confirmação de rotação de certificado da 1.1.4.
+Esta é a versão 1.1.6, com monitoramento de Internet por dois destinos que não
+dependem do peer do túnel F5. Preserva a cadeia suplementar validada contra as
+raízes do sistema, hostname, pin, recuperação de DNS e rotação de certificado.
 
 ## Compatibilidade e requisitos
 

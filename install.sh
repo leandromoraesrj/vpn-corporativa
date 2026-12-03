@@ -29,7 +29,7 @@ DESKTOP_DIR="$(sudo -u "$TARGET_USER" xdg-user-dir DESKTOP 2>/dev/null || true)"
 
 clear
 echo "============================================================"
-echo "CENTRO DE CONTROLE DA REDE E VPN 1.1.5 — PRODUÇÃO"
+echo "CENTRO DE CONTROLE DA REDE E VPN 1.1.6 — PRODUÇÃO"
 echo "============================================================"
 echo
 echo "Este instalador:"
@@ -267,7 +267,7 @@ fi
 python3 -m py_compile "$APP_DIR/vpn.py" "$APP_DIR"/vpn_app/*.py
 
 echo
-echo "Centro de Controle da Rede e VPN 1.1.5 instalada com sucesso."
+echo "Centro de Controle da Rede e VPN 1.1.6 instalada com sucesso."
 echo "A auditoria específica está em:"
 echo "  $APP_DIR/auditar_vpn.sh"
 echo

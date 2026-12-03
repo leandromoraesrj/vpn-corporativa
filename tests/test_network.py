@@ -1,5 +1,6 @@
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -55,6 +56,35 @@ class PublicIpTests(unittest.TestCase):
     def test_accepts_valid_ipv4(self):
         with mock.patch.object(network, "run_text", return_value="203.0.113.10"):
             self.assertEqual(network.public_ip(cache_seconds=0), "203.0.113.10")
+
+
+class InternetProbeTests(unittest.TestCase):
+    def test_one_external_target_suffices_when_the_other_times_out(self):
+        for working in ('8.8.8.8', '1.0.0.1'):
+            with self.subTest(working=working):
+                def connect(endpoint, timeout):
+                    if endpoint[0] != working:
+                        raise TimeoutError('isolated endpoint failure')
+                    return mock.MagicMock()
+                with mock.patch.object(network.socket, 'create_connection', side_effect=connect):
+                    self.assertTrue(network.internet_available())
+
+    def test_all_external_targets_failing_means_unavailable(self):
+        with mock.patch.object(network.socket, 'create_connection', side_effect=OSError):
+            self.assertFalse(network.internet_available())
+
+    def test_probes_are_concurrent_and_do_not_use_f5_peer(self):
+        barrier = threading.Barrier(2)
+        endpoints = []
+        def connect(endpoint, timeout):
+            endpoints.append(endpoint)
+            self.assertEqual(timeout, 3)
+            barrier.wait(timeout=2)
+            return mock.MagicMock()
+        with mock.patch.object(network.socket, 'create_connection', side_effect=connect):
+            self.assertTrue(network.internet_available())
+        self.assertEqual(set(endpoints), {('8.8.8.8', 443), ('1.0.0.1', 443)})
+        self.assertNotIn(('1.1.1.1', 443), endpoints)
 
 
 if __name__ == "__main__":

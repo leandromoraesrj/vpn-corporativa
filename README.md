@@ -1,4 +1,4 @@
-# Centro de Controle da Rede e VPN 1.1.5
+# Centro de Controle da Rede e VPN 1.1.6
 
 Aplicação Linux para conexão a uma VPN corporativa com split tunneling, painel GTK,
 configuração integrada e diagnóstico de rede.
@@ -180,6 +180,13 @@ mantendo as verificações de validade e nome do servidor.
 Fontes e critérios da cadeia estão em `certificates/README.md`.
 
 ## Modelo de rede e limitações
+
+O monitor de Internet testa TCP/443 em `8.8.8.8` e `1.0.0.1`, em paralelo,
+com timeout de três segundos por destino. Uma resposta é suficiente para
+confirmar acesso; a indicação de indisponibilidade exige falha dos dois.
+O diagnóstico usa os mesmos destinos. O endereço `1.1.1.1` pode ser o peer
+do túnel F5 e, por isso, não é usado como sonda de Internet. O monitor não
+altera rotas nem configurações dos túneis.
 
 O programa é uma alternativa técnica local para Linux, sujeita à
 compatibilidade com os servidores e políticas corporativas. Não substitui

@@ -1,4 +1,12 @@
-# Centro de Controle da Rede e VPN 1.1.5 — Cadeia de certificados da VPN
+# Centro de Controle da Rede e VPN 1.1.6 — Monitoramento de Internet
+
+O monitoramento consulta dois destinos externos por TCP, em paralelo, e só
+informa indisponibilidade quando ambos falham. O peer `1.1.1.1` usado pelo F5
+não é utilizado como sonda de Internet. O diagnóstico geral usa os mesmos
+destinos; nenhuma rota ou configuração da VPN secundária é alterada.
+
+## Alterações herdadas da versão 1.1.5
+
 
 Esta versão fornece intermediários públicos verificados para gateways que
 enviam uma cadeia incompleta. A confiança continua ancorada nas raízes atuais
