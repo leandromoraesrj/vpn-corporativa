@@ -96,6 +96,47 @@ class DnsRecoveryTests(unittest.TestCase):
             self.recover()
         self.assertEqual(self.module.RESOLV_CONF.read_text(), 'nameserver 192.0.2.99\n')
 
+    def test_writer_between_last_check_and_atomic_exchange_is_preserved(self):
+        real_exchange = self.module.exchange_paths
+        calls = 0
+        def exchange(first, second):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                self.module.RESOLV_CONF.write_text('nameserver 192.0.2.101\n')
+            real_exchange(first, second)
+        with mock.patch.object(self.module, 'exchange_paths', side_effect=exchange):
+            with self.assertRaisesRegex(RuntimeError, 'mudou durante a troca'):
+                self.recover()
+        self.assertEqual(self.module.RESOLV_CONF.read_text(), 'nameserver 192.0.2.101\n')
+        self.assertFalse(list(self.root.glob('.vpn-dns-*')))
+
+    def test_writer_during_rollback_is_retained_in_backup(self):
+        real_exchange = self.module.exchange_paths
+        calls = 0
+        def exchange(first, second):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.module.RESOLV_CONF.unlink()
+                self.module.RESOLV_CONF.write_text('nameserver 192.0.2.102\n')
+            real_exchange(first, second)
+        self.command_mock.side_effect = lambda args: (_ for _ in ()).throw(RuntimeError('failed')) if args[0] == 'getent' else ''
+        with mock.patch.object(self.module, 'exchange_paths', side_effect=exchange):
+            with self.assertRaisesRegex(RuntimeError, 'rollback automático bloqueado'):
+                self.recover()
+        backups = list(self.root.glob('.vpn-dns-*/resolv.conf'))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(self.module.RESOLV_CONF.read_text(), 'nameserver 192.0.2.102\n')
+        self.assertEqual(backups[0].read_bytes(), self.original)
+
+    def test_unavailable_atomic_exchange_preserves_original(self):
+        with mock.patch.object(self.module, 'exchange_paths', side_effect=OSError('not supported')):
+            with self.assertRaises(OSError):
+                self.recover()
+        self.assertEqual(self.module.RESOLV_CONF.read_bytes(), self.original)
+        self.assertFalse(list(self.root.glob('.vpn-dns-*')))
+
     def test_inactive_resolver_or_failed_probe_does_not_touch_dns(self):
         for failed_command in ('systemctl', 'resolvectl'):
             with self.subTest(command=failed_command):

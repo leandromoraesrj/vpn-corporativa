@@ -1,4 +1,11 @@
-# Centro de Controle da Rede e VPN 1.1.6 — Monitoramento de Internet
+# Centro de Controle da Rede e VPN 1.1.7 — Correções da revisão
+
+Esta versão reforça a confirmação de rotação de certificado, preserva dados
+concorrentes na recuperação DNS e elimina contagem duplicada de TLS. A
+primeira configuração e o preflight do instalador também foram corrigidos.
+
+## Alterações herdadas da versão 1.1.6
+
 
 O monitoramento consulta dois destinos externos por TCP, em paralelo, e só
 informa indisponibilidade quando ambos falham. O peer `1.1.1.1` usado pelo F5

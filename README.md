@@ -1,4 +1,4 @@
-# Centro de Controle da Rede e VPN 1.1.6
+# Centro de Controle da Rede e VPN 1.1.7
 
 Aplicação Linux para conexão a uma VPN corporativa com split tunneling, painel GTK,
 configuração integrada e diagnóstico de rede.
@@ -160,6 +160,11 @@ Uma versão do cliente sem perfil comprovado resulta em aviso indeterminado, sem
 afirmar equivalência ou aceitar fallback automaticamente.
 
 ### Cadeia suplementar sem nova confiança global
+
+A oferta de rotação de pin exige uma observação com CA, nome e validade
+aprovados. A confirmação fica vinculada ao host, porta, política e pin salvos
+naquela observação; mudanças nesses campos cancelam a troca. A divergência do
+pin não é apresentada como prova da causa de uma falha de conexão.
 
 O instalador inclui a cadeia pública YR2/Root YR da Let’s Encrypt em
 `/usr/local/share/vpn/certificates/letsencrypt-yr-chain.pem`. Antes do uso, cada
@@ -328,6 +333,15 @@ gerenciados são preservados. Tailscale e bridges Docker não são interrompidos
 Falha de inventário, permissões inesperadas ou mudança concorrente impedem
 a recuperação automática. O diagnóstico serializa o reparo com as operações
 da VPN principal e verifica novamente as conexões antes de alterar o arquivo.
+
+A substituição usa `renameat2(RENAME_EXCHANGE)` para manter o caminho DNS
+presente e conferir o arquivo efetivamente deslocado. Sem suporte à troca
+atômica, o reparo é recusado. Se outro escritor impedir a restauração segura,
+o diagnóstico informa o caminho privado do backup em `/etc/.vpn-dns-*` e
+preserva o objeto deslocado para recuperação. Com vários escritores disputando
+a própria compensação, o reparo é interrompido e não há garantia de que a escrita
+cronologicamente mais recente permaneça ativa; os arquivos retidos permitem a
+intervenção administrativa sem descarte silencioso de dados.
 
 A resolução também é testada nos contêineres em execução que possuem `getent`.
 Quando necessário, o relatório indica quais serviços podem precisar de reinício

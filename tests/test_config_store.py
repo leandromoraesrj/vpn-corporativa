@@ -184,12 +184,37 @@ class ConfigStoreTests(unittest.TestCase):
             "username": "usuario",
             "trusted-cert": initial,
         })
-        config_store.replace_trusted_cert(initial, replacement)
+        expected = config_store.validate_connection(config_store.read_key_values())
+        config_store.replace_trusted_cert(expected, replacement)
         values = config_store.read_key_values()
         self.assertEqual(values["trusted-cert"], replacement)
         self.assertEqual(values["host"], "vpn.example.test")
         with self.assertRaisesRegex(ValueError, "mudou antes"):
-            config_store.replace_trusted_cert(initial, "c" * 64)
+            config_store.replace_trusted_cert(expected, "c" * 64)
+
+    def test_certificate_confirmation_rejects_changed_endpoint_or_policy(self):
+        initial = {'host': 'vpn.example.test', 'port': '443', 'username': 'usuario',
+                   'trusted-cert': 'a' * 64, 'certificate-policy': 'legacy-pinned'}
+        for key, replacement in [('host', 'other.example.test'), ('port', '8443'),
+                                 ('certificate-policy', 'system-ca-with-pinned-fallback')]:
+            with self.subTest(key=key):
+                config_store.save_connection(initial)
+                expected = config_store.validate_connection(config_store.read_key_values())
+                config_store.save_connection({**initial, key: replacement})
+                before = config_store.CONNECTION_FILE.read_bytes()
+                with self.assertRaisesRegex(ValueError, 'mudou antes'):
+                    config_store.replace_trusted_cert(expected, 'b' * 64)
+                self.assertEqual(config_store.CONNECTION_FILE.read_bytes(), before)
+
+    def test_certificate_confirmation_preserves_unrelated_text(self):
+        config_store.save_connection({'host': 'vpn.example.test', 'port': '443',
+                                     'username': 'usuario', 'trusted-cert': 'a' * 64})
+        path = config_store.CONNECTION_FILE
+        path.write_text('# preserve this comment\n' + path.read_text())
+        before = path.read_text()
+        expected = config_store.validate_connection(config_store.read_key_values())
+        config_store.replace_trusted_cert(expected, 'b' * 64)
+        self.assertEqual(path.read_text(), before.replace('a' * 64, 'b' * 64))
 
     def test_certificate_policies_are_explicit_and_legacy_is_default(self):
         base = {

@@ -28,7 +28,7 @@ from . import (
 
 LOGGER = logging.getLogger(__name__)
 
-APP_VERSION = "1.1.6"
+APP_VERSION = "1.1.7"
 APP_NAME = "Centro de Controle da Rede e VPN"
 APP_ID = "br.local.vpncorporativa"
 CONNECT_HELPER = "/usr/local/libexec/vpn-connect"
@@ -937,20 +937,25 @@ class VPNApplication:
             result.policy != "system-ca"
             and result.fingerprint_match == "Divergente"
             and result.indeterminate_count == 0
+            and result.critical_count == 0
+            and result.severity == "WARNING"
+            and result.ca_status == "Válida"
+            and result.hostname_status == "Válido"
+            and result.validity_status == "Válida"
             and re.fullmatch(r"[0-9a-f]{64}", fingerprint)
         ):
             return fingerprint
         return ""
 
-    def _certificate_rotation_after_failure(self) -> tuple[str, str]:
+    def _certificate_rotation_after_failure(self) -> tuple[dict[str, str], str]:
         values, valid = self._certificate_diagnostic_snapshot()
         if not valid:
-            return "", ""
+            return {}, ""
         result = self._certificate_diagnostic_result(values, valid)
         replacement = self._certificate_rotation_candidate(result)
-        return values.get("trusted-cert", ""), replacement
+        return values, replacement
 
-    def _confirm_certificate_rotation(self, expected: str, replacement: str) -> None:
+    def _confirm_certificate_rotation(self, expected: dict[str, str], replacement: str) -> None:
         dialog = Gtk.MessageDialog(
             transient_for=self.window,
             modal=True,
@@ -959,8 +964,9 @@ class VPNApplication:
             text="O certificado da VPN principal mudou.",
         )
         dialog.format_secondary_text(
-            "A conexão foi bloqueada porque o certificado observado diverge do "
-            "certificado confiável salvo. Revise a impressão digital abaixo e "
+            "O certificado atual do endereço configurado tem cadeia, nome e "
+            "validade aprovados, mas diverge do fingerprint salvo. Essa divergência "
+            "não comprova a causa da falha de conexão. Revise a impressão digital e "
             "confirme somente se esta rotação for esperada.\n\n"
             f"SHA-256 observado: {replacement}"
         )
@@ -1324,7 +1330,7 @@ class VPNApplication:
         self,
         _return_code: int,
         reason: str = "",
-        expected_certificate: str = "",
+        expected_certificate: dict[str, str] | None = None,
         replacement_certificate: str = "",
     ) -> bool:
         self.is_connecting = False

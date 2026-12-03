@@ -1,5 +1,19 @@
 # Registro de validação
 
+## Versão 1.1.7 — 02/12/2026
+
+- Correções da revisão independente incluem: elegibilidade e confirmação de
+  rotação, concorrência durante troca/rollback DNS, TLS contado uma vez, rota
+  isolada de sonda e primeira configuração com campos NUL reais.
+- A janela GTK instalada anterior foi observada diretamente: dois painéis
+  preservados, legendas ausentes e controles coerentes com as VPNs ativas.
+- O diálogo atualizado foi renderizado com dados fictícios e cancelado sem
+  mutação. Confirmar/cancelar e configuração alterada também foram exercitados
+  isoladamente. A recuperação DNS não foi provocada no sistema real.
+- Revisão independente do conjunto desde 1.1.3 e reconferência das sete
+  correções concluídas. 242 testes completos aprovados; recuperação DNS e
+  provisionamento foram exercitados isoladamente, sem alterar VPNs reais.
+
 ## Versão 1.1.6 — 02/12/2026
 
 - 233 testes aprovados, incluindo falha isolada de uma sonda, indisponibilidade

@@ -29,7 +29,7 @@ DESKTOP_DIR="$(sudo -u "$TARGET_USER" xdg-user-dir DESKTOP 2>/dev/null || true)"
 
 clear
 echo "============================================================"
-echo "CENTRO DE CONTROLE DA REDE E VPN 1.1.6 — PRODUÇÃO"
+echo "CENTRO DE CONTROLE DA REDE E VPN 1.1.7 — PRODUÇÃO"
 echo "============================================================"
 echo
 echo "Este instalador:"
@@ -88,6 +88,9 @@ if ((${#MISSING[@]})); then
     apt-get update
     apt-get install -y "${MISSING[@]}"
 fi
+
+/usr/bin/python3 -I -E "$SCRIPT_DIR/vpn_app/privileged_validation.py" \
+    --ca-bundle --chain-file "$SCRIPT_DIR/certificates/letsencrypt-yr-chain.pem" >/dev/null
 
 echo "Encerrando versão anterior, se existir..."
 sudo -u "$TARGET_USER" pkill -TERM -f "$APP_DIR/vpn.py" 2>/dev/null || true
@@ -157,7 +160,7 @@ if [[ ! -f "$CONFIG_DIR/connection.conf" ]]; then
 import sys
 from vpn_app.config_store import validate_connection
 
-fields = sys.stdin.buffer.read().split(b"\\0")
+fields = sys.stdin.buffer.read().split(b"\0")
 if fields and fields[-1] == b"":
     fields.pop()
 if len(fields) != 4:
@@ -267,7 +270,7 @@ fi
 python3 -m py_compile "$APP_DIR/vpn.py" "$APP_DIR"/vpn_app/*.py
 
 echo
-echo "Centro de Controle da Rede e VPN 1.1.6 instalada com sucesso."
+echo "Centro de Controle da Rede e VPN 1.1.7 instalada com sucesso."
 echo "A auditoria específica está em:"
 echo "  $APP_DIR/auditar_vpn.sh"
 echo

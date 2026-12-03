@@ -1190,20 +1190,46 @@ class TrayRevision107Tests(unittest.TestCase):
             hostname="gateway.example",
             subject="subject",
             san=(), issuer="issuer", not_before="", not_after="",
-            fingerprint_sha256="b" * 64, ca_status="Inválida",
-            hostname_status="Inválido", fingerprint_match="Divergente",
-            reason="", policy="legacy-pinned", severity="CRITICAL",
+            fingerprint_sha256="b" * 64, ca_status="Válida",
+            hostname_status="Válido", fingerprint_match="Divergente",
+            validity_status="Válida",
+            reason="", policy="legacy-pinned", severity="WARNING",
         )
         self.assertEqual(
             app_module.VPNApplication._certificate_rotation_candidate(matching),
             "b" * 64,
         )
-        self.assertEqual(
-            app_module.VPNApplication._certificate_rotation_candidate(
-                matching.__class__(**{**matching.__dict__, "indeterminate_count": 1})
-            ),
-            "",
-        )
+        for field, value in [('indeterminate_count', 1), ('critical_count', 1), ('severity', 'CRITICAL'),
+                             ('ca_status', 'Inválida'), ('hostname_status', 'Inválido'),
+                             ('validity_status', 'Expirada')]:
+            with self.subTest(field=field):
+                self.assertEqual(app_module.VPNApplication._certificate_rotation_candidate(
+                    matching.__class__(**{**matching.__dict__, field: value})), '')
+
+    def test_rotation_confirmation_cancel_accept_and_stale_configuration(self):
+        for response, stale in [(app_module.Gtk.ResponseType.CANCEL, False),
+                                (app_module.Gtk.ResponseType.ACCEPT, False),
+                                (app_module.Gtk.ResponseType.ACCEPT, True)]:
+            with self.subTest(response=response, stale=stale):
+                application = object.__new__(app_module.VPNApplication)
+                application.window = None
+                application.connect_vpn = mock.Mock()
+                application._show_message = mock.Mock()
+                expected = {'host': 'vpn.example', 'port': '443',
+                            'certificate-policy': 'legacy-pinned', 'trusted-cert': 'a' * 64}
+                dialog = mock.Mock()
+                dialog.run.return_value = response
+                with mock.patch.object(app_module.Gtk, 'MessageDialog', return_value=dialog), mock.patch.object(
+                    app_module.config_store, 'replace_trusted_cert',
+                    side_effect=ValueError('changed') if stale else None,
+                ) as replace:
+                    application._confirm_certificate_rotation(expected, 'b' * 64)
+                if response == app_module.Gtk.ResponseType.ACCEPT:
+                    replace.assert_called_once_with(expected, 'b' * 64)
+                else:
+                    replace.assert_not_called()
+                self.assertEqual(application.connect_vpn.call_count,
+                                 int(response == app_module.Gtk.ResponseType.ACCEPT and not stale))
 
     def test_diagnostic_uses_one_validated_saved_snapshot_not_unsaved_gtk(self) -> None:
         application = object.__new__(app_module.VPNApplication)

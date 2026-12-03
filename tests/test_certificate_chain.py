@@ -16,6 +16,16 @@ CHAIN = ROOT / 'certificates/letsencrypt-yr-chain.pem'
 
 
 class CertificateChainTests(unittest.TestCase):
+    def test_first_installation_decodes_real_nul_framed_fields(self):
+        script = (ROOT / 'install.sh').read_text()
+        start = script.index('import sys\nfrom vpn_app.config_store import validate_connection')
+        code = script[start:script.index("\n'", start)]
+        result = subprocess.run(['python3', '-B', '-c', code],
+                                input=b'vpn.example\x00443\x00user\x00' + b'a' * 64 + b'\x00',
+                                capture_output=True, cwd=ROOT, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [b'vpn.example', b'443', b'user', b'a' * 64])
+
     def test_official_intermediates_chain_to_existing_system_roots(self):
         roots = validation.SYSTEM_CA_FILE.read_bytes()
         bundle = validation.verified_ca_bundle(CHAIN)
@@ -24,8 +34,13 @@ class CertificateChainTests(unittest.TestCase):
 
     def test_missing_optional_chain_preserves_system_trust(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.assertEqual(validation.verified_ca_bundle(Path(directory) / 'missing.pem'),
-                             validation.SYSTEM_CA_FILE.read_bytes())
+            with mock.patch.object(validation, 'SUPPLEMENTAL_CHAIN', Path(directory) / 'missing.pem'):
+                self.assertEqual(validation.verified_ca_bundle(), validation.SYSTEM_CA_FILE.read_bytes())
+
+    def test_explicit_missing_source_chain_fails_preflight(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, 'ausente'):
+                validation.verified_ca_bundle(Path(directory) / 'missing.pem')
 
     def test_malformed_data_and_non_certificate_payloads_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -37,8 +37,11 @@ CERTIFICATE_PEM_RE = re.compile(rb'-----BEGIN CERTIFICATE-----.*?-----END CERTIF
 def verified_ca_bundle(chain_file: Path | None = None) -> bytes:
     """Supply intermediates only after validating them to existing system roots."""
     roots = SYSTEM_CA_FILE.read_bytes()
+    explicit_chain = chain_file is not None
     chain_file = SUPPLEMENTAL_CHAIN if chain_file is None else chain_file
     if not chain_file.exists():
+        if explicit_chain:
+            raise ValueError('Cadeia suplementar solicitada está ausente.')
         if chain_file.is_symlink():
             raise ValueError('Cadeia suplementar é um link inválido.')
         return roots

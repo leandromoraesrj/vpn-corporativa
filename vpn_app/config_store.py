@@ -196,20 +196,26 @@ def save_connection(values: dict[str, str]) -> None:
     atomic_write(CONNECTION_FILE, content)
 
 
-def replace_trusted_cert(expected: str, replacement: str) -> None:
+def replace_trusted_cert(expected: dict[str, str], replacement: str) -> None:
     """Atomically replace a previously confirmed certificate pin.
 
     The expected pin prevents an observation made for an older configuration
     from silently overwriting a newer user decision.
     """
-    values = validate_connection(read_key_values())
+    from .privileged_validation import parse_connection_text, normalize_trusted_cert
+    original = CONNECTION_FILE.read_text(encoding="utf-8")
+    values = parse_connection_text(original)
     if values["certificate-policy"] == "system-ca":
         raise ValueError("A política system-ca não usa trusted-cert.")
-    if values["trusted-cert"] != expected.lower():
-        raise ValueError("O certificado confiável mudou antes da confirmação.")
-    updated = dict(values)
-    updated["trusted-cert"] = replacement
-    save_connection(updated)
+    keys = ("host", "port", "certificate-policy", "trusted-cert")
+    if any(values.get(key) != expected.get(key) for key in keys):
+        raise ValueError("A configuração da VPN mudou antes da confirmação.")
+    replacement = normalize_trusted_cert(replacement, required=True)
+    content, count = re.subn(r"(?m)^([ \t]*trusted-cert[ \t]*=[ \t]*).*$",
+                             lambda match: match.group(1) + replacement, original)
+    if count != 1 or CONNECTION_FILE.read_text(encoding="utf-8") != original:
+        raise ValueError("A configuração da VPN mudou antes da confirmação.")
+    atomic_write(CONNECTION_FILE, content)
 
 
 def read_routes() -> list[str]:

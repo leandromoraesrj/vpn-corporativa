@@ -99,6 +99,7 @@ elif [[ "$1 $2 $3" == "route show default" ]]; then
 elif [[ "$1 $2 $3 $4" == "route show scope link" ]]; then
     printf '192.0.2.0/24 dev eth0 scope link\n'
 elif [[ "$1 $2" == "route get" ]]; then
+    [[ "$3" != "${TEST_NO_ROUTE:-}" ]] || exit 2
     printf '%s via 192.0.2.1 dev eth0\n' "$3"
 elif [[ "$1 $2" == "route show" ]]; then
     :
@@ -107,7 +108,7 @@ else
 fi
 """,
         )
-        self._write_command("timeout", "#!/bin/bash\nexit 0\n")
+        self._write_command("timeout", "#!/bin/bash\n[[ \"${@: -2:1}\" != \"${TEST_NO_ROUTE:-never}\" ]]\n")
         self._write_command("ping", "#!/bin/bash\nexit 0\n")
         self._write_command("docker", "#!/bin/bash\nexit 1\n")
 
@@ -321,6 +322,22 @@ fi
         self.assert_secondary_status(result, "NÃO DETECTADA (vpn1)")
         self.assertIn("Outros túneis VPN detectados: tap9 wg2", result.stdout)
         self.assertNotIn("Secundária:  ATIVA", result.stdout)
+
+    def test_missing_route_to_one_probe_does_not_mark_all_internet_failed(self):
+        self.environment['TEST_NO_ROUTE'] = '8.8.8.8'
+        result = self._run(None, {})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Internet:    OK', result.stdout)
+        self.assertIn('Sem rota para a sonda 8.8.8.8', result.stdout)
+
+    def test_gateway_tls_is_left_to_single_integrated_policy_observation(self):
+        marker = self.root / 'tls-was-run'
+        self._write_command('openssl', '#!/bin/bash\ntouch "' + str(marker) + '"\nexit 1\n')
+        (self.config / 'connection.conf').write_text('host = vpn.example\nport = 443\n')
+        result = self._run(None, {})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertIn('Certificado avaliado uma única vez', result.stdout)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-# Centro de Controle da Rede e VPN 1.1.6 — Produção
+# Centro de Controle da Rede e VPN 1.1.7 — Produção
 
-Esta é a versão 1.1.6, com monitoramento de Internet por dois destinos que não
-dependem do peer do túnel F5. Preserva a cadeia suplementar validada contra as
-raízes do sistema, hostname, pin, recuperação de DNS e rotação de certificado.
+Esta é a versão 1.1.7, com correções da revisão da rotação de certificado,
+recuperação DNS concorrente e instalador. Preserva o monitor por dois destinos
+externos, a cadeia validada contra raízes do sistema, hostname e pin.
 
 ## Compatibilidade e requisitos
 

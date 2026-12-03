@@ -35,6 +35,7 @@ fail() { printf '[FALHA] %s\n' "$*"; FAILURES=$((FAILURES+1)); }
 recover_stale_f5_dns() {
     /usr/bin/python3 - <<'PY_DNS_RECOVERY'
 import fcntl
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,7 @@ import pwd
 import stat
 import subprocess
 import tempfile
+import shutil
 
 RESOLV_CONF = Path('/etc/resolv.conf')
 STUB_CONF = Path('/run/systemd/resolve/stub-resolv.conf')
@@ -94,6 +96,24 @@ def file_version(metadata):
             metadata.st_gid, metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns)
 
 
+def exchange_paths(first, second):
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, 'renameat2', None)
+    if rename is None:
+        raise RuntimeError('troca atômica indisponível; DNS preservado')
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(first), -100, os.fsencode(second), 2):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def inode(path):
+    metadata = path.lstat()
+    return (metadata.st_dev, metadata.st_ino, metadata.st_mode,
+            path.readlink() if stat.S_ISLNK(metadata.st_mode) else None)
+
+
 def recover_dns():
     metadata = RESOLV_CONF.lstat()
     if not stat.S_ISREG(metadata.st_mode):
@@ -130,22 +150,50 @@ def recover_dns():
             raise RuntimeError('VPN iniciou durante a verificação; reparo cancelado')
         if file_version(RESOLV_CONF.lstat()) != file_version(metadata) or RESOLV_CONF.read_bytes() != original:
             raise RuntimeError('configuração DNS mudou durante a verificação')
-        # O diretório temporário contém apenas o link e o rollback transacional.
-        with tempfile.TemporaryDirectory(prefix='.vpn-dns-', dir=RESOLV_CONF.parent) as directory:
-            replacement = Path(directory) / 'resolv.conf'
-            backup = Path(directory) / 'original.conf'
-            os.link(RESOLV_CONF, backup, follow_symlinks=False)
-            replacement.symlink_to(STUB_CONF)
-            os.replace(replacement, RESOLV_CONF)
+        directory = Path(tempfile.mkdtemp(prefix='.vpn-dns-', dir=RESOLV_CONF.parent))
+        displaced = directory / 'resolv.conf'
+        displaced.symlink_to(STUB_CONF)
+        own_link = inode(displaced)
+        swapped = False
+        cleanup = False
+
+        def restore():
+            # A troca preserva também um escritor que surgir entre a checagem e o syscall.
+            if inode(RESOLV_CONF) != own_link:
+                return False
+            published = inode(displaced)
+            exchange_paths(RESOLV_CONF, displaced)
+            if inode(displaced) == own_link:
+                return True
+            # Um escritor venceu a checagem anterior: devolver seu arquivo ao nome ativo.
+            if inode(RESOLV_CONF) == published:
+                exchange_paths(RESOLV_CONF, displaced)
+            return False
+
+        try:
+            exchange_paths(RESOLV_CONF, displaced)
+            swapped = True
+            # rename altera ctime; conferir a identidade, demais metadados e bytes deslocados.
+            if (file_version(displaced.lstat())[:-1] != file_version(metadata)[:-1]
+                    or displaced.read_bytes() != original):
+                cleanup = restore()
+                raise RuntimeError('configuração DNS mudou durante a troca; reparo cancelado')
             try:
                 command(['systemctl', 'restart', 'systemd-resolved'])
                 command(['getent', 'ahostsv4', 'example.com'])
             except Exception:
-                # Preservar conteúdo, proprietário e modo se a validação falhar.
-                if not RESOLV_CONF.is_symlink() or RESOLV_CONF.readlink() != STUB_CONF:
+                cleanup = restore()
+                if not cleanup:
                     raise RuntimeError('DNS mudou após o reparo; rollback automático bloqueado')
-                os.replace(backup, RESOLV_CONF)
                 raise RuntimeError('validação falhou; arquivo DNS original restaurado')
+            if inode(RESOLV_CONF) != own_link or displaced.read_bytes() != original:
+                raise RuntimeError('DNS alterado durante a validação; backup preservado')
+            cleanup = True
+        finally:
+            if cleanup or (not swapped and inode(displaced) == own_link):
+                shutil.rmtree(directory)
+            else:
+                print('Configuração deslocada preservada para recuperação em ' + str(displaced))
     print('DNS residual do F5 recuperado; resolvedor reiniciado e resolução validada. '
           'Contêineres podem precisar de reinício para renovar o DNS; nenhum foi interrompido.')
     return 0
@@ -412,11 +460,9 @@ fi
 printf '\n--- 1B. GATEWAY VPN PRINCIPAL ---\n'
 VPN_HOST=""
 VPN_PORT=""
-VPN_TRUSTED_CERT=""
 if [[ -r "$CONFIG_DIR/connection.conf" ]]; then
     VPN_HOST=$(awk -F'=' '/^host[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$CONFIG_DIR/connection.conf")
     VPN_PORT=$(awk -F'=' '/^port[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$CONFIG_DIR/connection.conf")
-    VPN_TRUSTED_CERT=$(awk -F'=' '/^trusted-cert[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$CONFIG_DIR/connection.conf")
 fi
 
 printf '\nopenfortivpn:\n'
@@ -442,63 +488,8 @@ else
         fail "Porta $PORT inacessível em $VPN_HOST."
     fi
 
-    printf '\nHandshake TLS:\n'
-    if ! command -v openssl >/dev/null 2>&1; then
-        warn "openssl não encontrado; teste TLS ignorado."
-    else
-        TLS_OUTPUT=$(echo | timeout 10 openssl s_client -4 \
-            -connect "$VPN_HOST:$PORT" \
-            -noservername \
-            -verify 10 \
-            -verify_return_error \
-            -CAfile <(/usr/bin/python3 -I -E /usr/local/libexec/vpn-privileged-validation.py --ca-bundle) \
-            -showcerts 2>&1) || true
+    info "Certificado avaliado uma única vez pelo diagnóstico integrado, conforme a política salva."
 
-        if echo "$TLS_OUTPUT" | grep -q "BEGIN CERTIFICATE"; then
-            ok "Servidor apresentou certificado TLS."
-
-            VERIFY_CODE=$(echo "$TLS_OUTPUT" | grep -oP 'Verify return code:\s*\K[0-9]+' | tail -n1)
-            VERIFY_MSG=$(echo "$TLS_OUTPUT" | grep -oP 'Verify return code:\s*[0-9]+\s*\(\K[^)]+' | tail -n1)
-
-            if [[ "$VERIFY_CODE" == "0" ]]; then
-                ok "Validação CA: $VERIFY_MSG"
-            else
-                STATUS_PRIMARY="AVISO"
-                warn "Validação CA: $VERIFY_MSG (código $VERIFY_CODE)"
-            fi
-
-            CERT_SUBJECT=$(echo "$TLS_OUTPUT" | grep -E '^\s*[0-9]+ s:' | head -n1 | sed 's/.*s:\s*//')
-            CERT_ISSUER=$(echo "$TLS_OUTPUT" | grep -E '^\s+i:' | head -n1 | sed 's/.*i:\s*//')
-            if [[ -n "$CERT_SUBJECT" ]]; then
-                info "Subject: $CERT_SUBJECT"
-            fi
-            if [[ -n "$CERT_ISSUER" ]]; then
-                info "Emissor: $CERT_ISSUER"
-            fi
-
-            printf '\nFingerprint do certificado:\n'
-            CERT_TMPFILE=$(mktemp /tmp/vpn-diag-cert.XXXXXX)
-            echo "$TLS_OUTPUT" | sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' > "$CERT_TMPFILE"
-            if [[ -s "$CERT_TMPFILE" ]]; then
-                CERT_FINGERPRINT=$(openssl x509 -in "$CERT_TMPFILE" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')
-                if [[ -n "$CERT_FINGERPRINT" ]]; then
-                    info "SHA-256: $CERT_FINGERPRINT"
-                    if [[ -n "$VPN_TRUSTED_CERT" ]]; then
-                        printf '\nComparação com trusted-cert:\n'
-                        if [[ "$CERT_FINGERPRINT" == "$VPN_TRUSTED_CERT" ]]; then
-                            ok "Fingerprint confere com trusted-cert configurado."
-                        else
-                            warn "Fingerprint NÃO confere com trusted-cert configurado."
-                        fi
-                    fi
-                fi
-            fi
-            rm -f "$CERT_TMPFILE"
-        else
-            STATUS_PRIMARY="FALHA"
-            fail "Servidor não apresentou certificado TLS."
-        fi
-    fi
 fi
 
 printf '\n--- 2. INTERNET E ROTA PADRÃO ---\n'
@@ -521,8 +512,7 @@ for ip in 8.8.8.8 1.0.0.1; do
     dev=$(route_dev "$ip")
 
     if [[ -z "$dev" ]]; then
-        STATUS_INTERNET="FALHA"
-        fail "Sem rota para $ip."
+        info "Sem rota para a sonda $ip; o outro destino também será verificado."
     elif [[ -n "$VPN_IFACE" && "$dev" == "$VPN_IFACE" ]]; then
         STATUS_INTERNET="FALHA"
         fail "$ip está sendo roteado pela VPN principal."

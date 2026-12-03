@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.7 — 2026-12-02
+
+- Rotação de certificado restrita a cadeia, nome e validade aprovados, vinculada
+  ao endpoint e política confirmados, sem presumir a causa da falha de conexão.
+- Recuperação DNS com troca atômica e preservação de configurações concorrentes.
+- Avaliação TLS única e distinção entre falha isolada de sonda e indisponibilidade.
+- Preflight da cadeia antes da interrupção e correção da primeira configuração.
+
 ## 1.1.6 — 2026-12-02
 
 - Removido o peer `1.1.1.1` do F5 das sondagens de Internet.
