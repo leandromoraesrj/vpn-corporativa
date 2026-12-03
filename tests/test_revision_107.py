@@ -1165,16 +1165,6 @@ class TrayRevision107Tests(unittest.TestCase):
 
         save_interface.assert_called_once_with("tun0")
 
-    def test_main_panel_explains_both_vpn_roles(self) -> None:
-        self.assertIn(
-            'label="Otimização e gerenciamento da conexão corporativa principal."',
-            self.app,
-        )
-        self.assertIn(
-            'label="Autenticação web manual; conexão acompanhada e monitorada pelo aplicativo."',
-            self.app,
-        )
-
     def test_certificate_policy_and_safe_diagnostic_are_exposed(self) -> None:
         self.assertNotIn('("Política de certificado", "certificate-policy"', self.app)
         self.assertNotIn('("Certificado confiável", "trusted-cert"', self.app)
@@ -1389,7 +1379,6 @@ class TrayRevision107Tests(unittest.TestCase):
         self.assertNotIn('"Salvar conexão"', self.app)
         self.assertNotIn("Autenticação via navegador", self.app)
         self.assertNotIn("pelo openfortivpn", self.app)
-        self.assertIn('"Autenticação web manual; conexão acompanhada e monitorada pelo aplicativo."', self.app)
 
     def test_ast_parses_application(self) -> None:
         ast.parse(self.app, filename=str(ROOT / "vpn_app/app.py"))

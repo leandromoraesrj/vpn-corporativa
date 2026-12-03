@@ -551,14 +551,6 @@ class VPNApplication:
         primary_box.set_border_width(10)
         primary_frame.add(primary_box)
 
-        primary_info = Gtk.Label(
-            label="Otimização e gerenciamento da conexão corporativa principal."
-        )
-        primary_info.set_xalign(0)
-        primary_info.set_line_wrap(True)
-        primary_info.set_max_width_chars(32)
-        primary_box.pack_start(primary_info, False, False, 0)
-
         primary_grid = Gtk.Grid()
         primary_grid.set_column_spacing(14)
         primary_grid.set_row_spacing(7)
@@ -600,14 +592,6 @@ class VPNApplication:
         secondary_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         secondary_box.set_border_width(10)
         secondary_frame.add(secondary_box)
-
-        secondary_info = Gtk.Label(
-            label="Autenticação web manual; conexão acompanhada e monitorada pelo aplicativo."
-        )
-        secondary_info.set_xalign(0)
-        secondary_info.set_line_wrap(True)
-        secondary_info.set_max_width_chars(32)
-        secondary_box.pack_start(secondary_info, False, False, 0)
 
         secondary_grid = Gtk.Grid()
         secondary_grid.set_column_spacing(14)
