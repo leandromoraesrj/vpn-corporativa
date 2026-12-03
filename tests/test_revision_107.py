@@ -1179,7 +1179,7 @@ class TrayRevision107Tests(unittest.TestCase):
         self.assertNotIn('("Política de certificado", "certificate-policy"', self.app)
         self.assertNotIn('("Certificado confiável", "trusted-cert"', self.app)
         self.assertNotIn('Configurações avançadas de certificado', self.app)
-        self.assertNotIn('Usar fingerprint diagnosticado', self.app)
+        self.assertIn('Atualizar certificado e reconectar', self.app)
         self.assertNotIn('"Diagnosticar certificado"', self.app)
         self.assertNotIn("self.certificate_diagnostic_view", self.app)
         self.assertNotIn("def diagnose_certificate", self.app)
@@ -1194,6 +1194,26 @@ class TrayRevision107Tests(unittest.TestCase):
         self.assertIn("Cadeia CA", (ROOT / "vpn_app/certificate_diagnostics.py").read_text(encoding="utf-8"))
         self.assertIn("Hostname/SAN", (ROOT / "vpn_app/certificate_diagnostics.py").read_text(encoding="utf-8"))
         self.assertIn("Correspondência com trusted-cert", (ROOT / "vpn_app/certificate_diagnostics.py").read_text(encoding="utf-8"))
+
+    def test_certificate_rotation_requires_a_correlated_observation(self) -> None:
+        matching = app_module.certificate_diagnostics.CertificateDiagnostic(
+            hostname="gateway.example",
+            subject="subject",
+            san=(), issuer="issuer", not_before="", not_after="",
+            fingerprint_sha256="b" * 64, ca_status="Inválida",
+            hostname_status="Inválido", fingerprint_match="Divergente",
+            reason="", policy="legacy-pinned", severity="CRITICAL",
+        )
+        self.assertEqual(
+            app_module.VPNApplication._certificate_rotation_candidate(matching),
+            "b" * 64,
+        )
+        self.assertEqual(
+            app_module.VPNApplication._certificate_rotation_candidate(
+                matching.__class__(**{**matching.__dict__, "indeterminate_count": 1})
+            ),
+            "",
+        )
 
     def test_diagnostic_uses_one_validated_saved_snapshot_not_unsaved_gtk(self) -> None:
         application = object.__new__(app_module.VPNApplication)

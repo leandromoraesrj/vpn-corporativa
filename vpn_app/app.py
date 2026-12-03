@@ -28,7 +28,7 @@ from . import (
 
 LOGGER = logging.getLogger(__name__)
 
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.1.4"
 APP_NAME = "Centro de Controle da Rede e VPN"
 APP_ID = "br.local.vpncorporativa"
 CONNECT_HELPER = "/usr/local/libexec/vpn-connect"
@@ -944,6 +944,63 @@ class VPNApplication:
         return snapshot, True
 
     @staticmethod
+    def _certificate_rotation_candidate(
+        result: certificate_diagnostics.CertificateDiagnostic,
+    ) -> str:
+        """Return only an observed, correlated replacement pin for confirmation."""
+        fingerprint = result.fingerprint_sha256.lower()
+        if (
+            result.policy != "system-ca"
+            and result.fingerprint_match == "Divergente"
+            and result.indeterminate_count == 0
+            and re.fullmatch(r"[0-9a-f]{64}", fingerprint)
+        ):
+            return fingerprint
+        return ""
+
+    def _certificate_rotation_after_failure(self) -> tuple[str, str]:
+        values, valid = self._certificate_diagnostic_snapshot()
+        if not valid:
+            return "", ""
+        result = self._certificate_diagnostic_result(values, valid)
+        replacement = self._certificate_rotation_candidate(result)
+        return values.get("trusted-cert", ""), replacement
+
+    def _confirm_certificate_rotation(self, expected: str, replacement: str) -> None:
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.CANCEL,
+            text="O certificado da VPN principal mudou.",
+        )
+        dialog.format_secondary_text(
+            "A conexão foi bloqueada porque o certificado observado diverge do "
+            "certificado confiável salvo. Revise a impressão digital abaixo e "
+            "confirme somente se esta rotação for esperada.\n\n"
+            f"SHA-256 observado: {replacement}"
+        )
+        dialog.add_button("Atualizar certificado e reconectar", Gtk.ResponseType.ACCEPT)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.ACCEPT:
+            return
+        try:
+            config_store.replace_trusted_cert(expected, replacement)
+        except (OSError, ValueError) as exc:
+            self._show_message(
+                "Não foi possível atualizar o certificado",
+                str(exc),
+                error=True,
+            )
+            return
+        self._show_message(
+            "Certificado atualizado",
+            "A impressão digital foi atualizada com sua confirmação. Reconectando...",
+        )
+        self.connect_vpn()
+
+    @staticmethod
     def _integrated_diagnostic_counts(
         helper_report: str,
         helper_return_code: int,
@@ -1259,9 +1316,13 @@ class VPNApplication:
                 else:
                     self._stop_connect_process(process)
                     return_code = process.poll()
+                    expected, replacement = self._certificate_rotation_after_failure()
                     GLib.idle_add(
                         self._connection_failed,
                         return_code if return_code is not None else 1,
+                        "",
+                        expected,
+                        replacement,
                     )
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1275,7 +1336,13 @@ class VPNApplication:
         self._refresh_controls()
         return False
 
-    def _connection_failed(self, _return_code: int, reason: str = "") -> bool:
+    def _connection_failed(
+        self,
+        _return_code: int,
+        reason: str = "",
+        expected_certificate: str = "",
+        replacement_certificate: str = "",
+    ) -> bool:
         self.is_connecting = False
         self.primary_error = True
         self.last_connected = False
@@ -1284,6 +1351,11 @@ class VPNApplication:
         self._refresh_controls()
 
         self._notify(reason or "Falha ao conectar. Consulte o Log da conexão.")
+        if expected_certificate and replacement_certificate:
+            self._confirm_certificate_rotation(
+                expected_certificate,
+                replacement_certificate,
+            )
         return False
 
     def disconnect_vpn(self) -> None:

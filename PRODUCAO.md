@@ -1,6 +1,7 @@
-# Centro de Controle da Rede e VPN 1.1.3 — Produção
+# Centro de Controle da Rede e VPN 1.1.4 — Produção
 
-Esta é a release de segurança, diagnóstico e configuração 1.1.3.
+Esta é a versão 1.1.4, com recuperação segura de DNS residual pelo diagnóstico
+geral e confirmação de rotação do certificado da VPN principal.
 
 ## Compatibilidade e requisitos
 

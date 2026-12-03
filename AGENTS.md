@@ -48,11 +48,18 @@ Consulte `VALIDATION.md` para os resultados detalhados e as limitações.
 Execute, no mínimo:
 
 ```bash
+(
+set -e
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
-PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile vpn.py vpn_app/*.py
+python3 - <<'PY'
+from pathlib import Path
+for path in [Path('vpn.py'), *Path('vpn_app').glob('*.py')]:
+    compile(path.read_bytes(), str(path), 'exec')
+PY
 for arquivo in install.sh uninstall.sh auditar_vpn.sh vpn-connect vpn-disconnect vpn-diagnose; do
     bash -n "$arquivo" || exit
 done
+)
 ```
 
 Testes reais de instalação, rotas, GTK ou VPN exigem autorização explícita do
@@ -76,9 +83,9 @@ usuário. Não solicitar que o usuário envie senha de `sudo` ou credenciais VPN
 
 ## GitHub
 
-- Nunca executar `git push`.
-- Nunca criar Pull Requests automaticamente.
-- Sempre aguardar autorização explícita.
+- Executar `git push` ou criar Pull Request somente com autorização explícita
+  para a operação e o destino, após as validações pertinentes.
+- Autorização de commit isolado não inclui push nem Pull Request.
 
 ## Segurança
 

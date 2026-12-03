@@ -196,6 +196,22 @@ def save_connection(values: dict[str, str]) -> None:
     atomic_write(CONNECTION_FILE, content)
 
 
+def replace_trusted_cert(expected: str, replacement: str) -> None:
+    """Atomically replace a previously confirmed certificate pin.
+
+    The expected pin prevents an observation made for an older configuration
+    from silently overwriting a newer user decision.
+    """
+    values = validate_connection(read_key_values())
+    if values["certificate-policy"] == "system-ca":
+        raise ValueError("A política system-ca não usa trusted-cert.")
+    if values["trusted-cert"] != expected.lower():
+        raise ValueError("O certificado confiável mudou antes da confirmação.")
+    updated = dict(values)
+    updated["trusted-cert"] = replacement
+    save_connection(updated)
+
+
 def read_routes() -> list[str]:
     if not ROUTES_FILE.exists():
         return []

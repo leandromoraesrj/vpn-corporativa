@@ -1,4 +1,4 @@
-# Centro de Controle da Rede e VPN 1.1.3
+# Centro de Controle da Rede e VPN 1.1.4
 
 Aplicação Linux para conexão a uma VPN corporativa com split tunneling, painel GTK,
 configuração integrada e diagnóstico de rede.
@@ -192,7 +192,11 @@ inconsistente.
 
 O certificado do servidor precisa ser validado pela cadeia confiável do sistema
 ou por uma impressão digital previamente conhecida. Falhas não aceitam o
-primeiro certificado automaticamente.
+primeiro certificado automaticamente. Quando uma conexão falhar por divergência
+de pin e o aplicativo conseguir obter uma observação TLS correlacionada, ele
+apresentará a nova impressão digital e oferecerá **Atualizar certificado e
+reconectar**. A troca só ocorre após confirmação explícita; cancelar preserva o
+pin anterior.
 
 ## Arquivos de estado
 
@@ -281,3 +285,23 @@ A auditoria é exibida somente no terminal e não gera arquivo TXT:
 ```bash
 sudo ~/.local/share/vpn/auditar_vpn.sh
 ```
+
+## Recuperação de DNS após interrupção da VPN
+
+O botão **Executar diagnóstico geral** verifica o DNS antes dos demais testes.
+Se encontrar um arquivo residual com a marca do cliente F5, pode restaurar o
+link de `/etc/resolv.conf` para o stub de `systemd-resolved`, reiniciar esse
+serviço e validar novamente a resolução. O resolvedor precisa estar ativo e
+responder antes da alteração; se a validação posterior falhar, o arquivo
+original é restaurado quando não houve outra alteração concorrente.
+
+O reparo é bloqueado enquanto houver túnel VPN ou processo de cliente ativo,
+inclusive uma conexão em andamento. Configurações personalizadas e links
+gerenciados são preservados. Tailscale e bridges Docker não são interrompidos.
+Falha de inventário, permissões inesperadas ou mudança concorrente impedem
+a recuperação automática. O diagnóstico serializa o reparo com as operações
+da VPN principal e verifica novamente as conexões antes de alterar o arquivo.
+
+A resolução também é testada nos contêineres em execução que possuem `getent`.
+Quando necessário, o relatório indica quais serviços podem precisar de reinício
+para renovar o DNS. O diagnóstico não reinicia contêineres automaticamente.

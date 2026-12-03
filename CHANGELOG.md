@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.4 — 2026-12-02
+
+- Adicionado fluxo de recuperação para rotação de certificado da VPN principal:
+  após uma observação TLS correlacionada, a interface exibe o novo fingerprint
+  e só atualiza o pin mediante confirmação explícita, antes de reconectar.
+
+- Recuperação de DNS residual do cliente F5 pelo diagnóstico geral, com
+  preservação de VPNs ativas, DNS personalizado e alterações concorrentes.
+- Reinício e validação do resolvedor após reparo, com rollback em falha.
+- Verificação de DNS em contêineres sem reinício automático dos serviços.
+
 ## 1.1.3 — 2026-08-09
 
 - Reforçada a proteção da credencial da VPN principal com GNOME Keyring,

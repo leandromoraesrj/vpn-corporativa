@@ -1,10 +1,14 @@
-# Centro de Controle da Rede e VPN 1.1.3 — Segurança, diagnóstico e configuração
+# Centro de Controle da Rede e VPN 1.1.4 — Recuperação de DNS
 
-Esta versão consolida a proteção da credencial, as políticas TLS, o diagnóstico
-e a configuração da VPN secundária, além de atualizar a identidade visual e os
-controles operacionais.
+Esta versão recupera com segurança o DNS residual deixado pelo cliente F5
+após uma interrupção. O reparo é integrado ao botão **Executar diagnóstico
+geral**, preserva VPNs ativas e configurações personalizadas e verifica o DNS
+dos contêineres sem reiniciá-los automaticamente.
 
-## Alterações da versão 1.1.3
+Também incorpora a confirmação de rotação do certificado da VPN principal,
+com comparação do fingerprint no diagnóstico e reconexão após aceite explícito.
+
+## Alterações herdadas da versão 1.1.3
 
 - identidade visual renomeada para **Centro de Controle da Rede e VPN**, com a
   terminologia genérica **VPN secundária** nos controles atuais;

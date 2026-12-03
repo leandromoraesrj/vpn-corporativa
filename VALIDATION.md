@@ -1,5 +1,18 @@
 # Registro de validação
 
+## Versão 1.1.4 — 02/12/2026
+
+- 221 testes automatizados aprovados, incluindo recuperação de DNS residual,
+  bloqueio com VPN ativa ou cliente iniciando, preservação de DNS personalizado,
+  alterações concorrentes, rollback e verificação de DNS em contêineres.
+- Sintaxe Python e Bash validada sem geração de bytecode.
+- A recuperação real de DNS no host e a renovação do DNS dos contêineres foram
+  verificadas; o catálogo de modelos voltou a responder por HTTPS.
+- A recuperação automática usa cenários isolados; não foi provocada uma nova
+  falha no DNS real nem conectada uma VPN para reproduzir a interrupção.
+- A interface existente continua acionando o mesmo helper privilegiado pelo
+  botão **Executar diagnóstico geral**. O reparo não reinicia contêineres.
+
 ## Versão 1.1.3 — 09/08/2026
 
 ### Validação isolada

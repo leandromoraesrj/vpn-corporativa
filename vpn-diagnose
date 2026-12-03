@@ -32,9 +32,163 @@ info() { printf '[INFO] %s\n' "$*"; }
 warn() { printf '[AVISO] %s\n' "$*"; WARNINGS=$((WARNINGS+1)); }
 fail() { printf '[FALHA] %s\n' "$*"; FAILURES=$((FAILURES+1)); }
 
+recover_stale_f5_dns() {
+    /usr/bin/python3 - <<'PY_DNS_RECOVERY'
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import stat
+import subprocess
+import tempfile
+
+RESOLV_CONF = Path('/etc/resolv.conf')
+STUB_CONF = Path('/run/systemd/resolve/stub-resolv.conf')
+LOCK = Path('/run/lock/vpn-corporativa.lock')
+ROOT_UID = 0
+try:
+    RESOLVED_UID = pwd.getpwnam('systemd-resolve').pw_uid
+except KeyError:
+    RESOLVED_UID = 0
+F5_MARKER = b'#F5 Networks Inc. :File modified by VPN process'
+
+
+def command(args):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=6)
+    if result.returncode:
+        raise RuntimeError('verificação indisponível')
+    return result.stdout
+
+
+def no_active_vpn():
+    links = json.loads(command(['ip', '-json', '-details', 'link', 'show']))
+    if not isinstance(links, list) or not links:
+        raise RuntimeError('inventário de interfaces indisponível')
+    for link in links:
+        name = link['ifname']
+        kind = (link.get('linkinfo') or {}).get('info_kind', '')
+        if name == 'tailscale0':
+            continue
+        if 'UP' in link.get('flags', []) and (
+            kind in {'tun', 'tap', 'ppp', 'wireguard', 'xfrm', 'vti', 'vti6'}
+            or name.startswith(('tun', 'tap', 'ppp', 'wg'))
+        ):
+            return False
+    result = subprocess.run(
+        ['pgrep', '-x', 'svpn|f5vpn|f5fpc|openfortivpn|pppd|openvpn|wg-quick'],
+        capture_output=True, timeout=3,
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError('inventário de processos indisponível')
+    return result.returncode == 1
+
+
+def trusted_regular_file(metadata):
+    return (stat.S_ISREG(metadata.st_mode) and metadata.st_uid in {ROOT_UID, RESOLVED_UID}
+            and not metadata.st_mode & 0o022 and metadata.st_nlink == 1)
+
+
+def file_version(metadata):
+    return (metadata.st_dev, metadata.st_ino, metadata.st_mode, metadata.st_uid,
+            metadata.st_gid, metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns)
+
+
+def recover_dns():
+    metadata = RESOLV_CONF.lstat()
+    if not stat.S_ISREG(metadata.st_mode):
+        print('Configuração DNS gerenciada preservada.')
+        return 0
+    if metadata.st_size > 65536:
+        print('Configuração DNS personalizada preservada.')
+        return 0
+    original = RESOLV_CONF.read_bytes()
+    if not original.splitlines() or original.splitlines()[0] != F5_MARKER:
+        print('Configuração DNS personalizada preservada.')
+        return 0
+    if not trusted_regular_file(metadata):
+        raise RuntimeError('arquivo DNS com proprietário ou permissões inesperadas')
+    if not no_active_vpn():
+        print('Resíduo/marca F5 detectado; reparo adiado enquanto houver VPN ou cliente ativo.')
+        return 2
+    if os.geteuid() != 0:
+        raise RuntimeError('recuperação DNS exige privilégio administrativo')
+    stub_metadata = STUB_CONF.lstat()
+    if (not stat.S_ISREG(stub_metadata.st_mode)
+            or stub_metadata.st_uid not in {ROOT_UID, RESOLVED_UID}
+            or stub_metadata.st_mode & 0o022
+            or b'nameserver 127.0.0.53' not in STUB_CONF.read_bytes().splitlines()):
+        raise RuntimeError('stub do resolvedor ausente ou inesperado')
+    command(['systemctl', 'is-active', '--quiet', 'systemd-resolved'])
+    command(['resolvectl', 'query', '-4', '--cache=no', '--legend=no', 'example.com'])
+    descriptor = os.open(LOCK, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'r+') as lock:
+        if os.fstat(lock.fileno()).st_uid != ROOT_UID:
+            raise RuntimeError('lock de controle com proprietário inesperado')
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not no_active_vpn():
+            raise RuntimeError('VPN iniciou durante a verificação; reparo cancelado')
+        if file_version(RESOLV_CONF.lstat()) != file_version(metadata) or RESOLV_CONF.read_bytes() != original:
+            raise RuntimeError('configuração DNS mudou durante a verificação')
+        # O diretório temporário contém apenas o link e o rollback transacional.
+        with tempfile.TemporaryDirectory(prefix='.vpn-dns-', dir=RESOLV_CONF.parent) as directory:
+            replacement = Path(directory) / 'resolv.conf'
+            backup = Path(directory) / 'original.conf'
+            os.link(RESOLV_CONF, backup, follow_symlinks=False)
+            replacement.symlink_to(STUB_CONF)
+            os.replace(replacement, RESOLV_CONF)
+            try:
+                command(['systemctl', 'restart', 'systemd-resolved'])
+                command(['getent', 'ahostsv4', 'example.com'])
+            except Exception:
+                # Preservar conteúdo, proprietário e modo se a validação falhar.
+                if not RESOLV_CONF.is_symlink() or RESOLV_CONF.readlink() != STUB_CONF:
+                    raise RuntimeError('DNS mudou após o reparo; rollback automático bloqueado')
+                os.replace(backup, RESOLV_CONF)
+                raise RuntimeError('validação falhou; arquivo DNS original restaurado')
+    print('DNS residual do F5 recuperado; resolvedor reiniciado e resolução validada. '
+          'Contêineres podem precisar de reinício para renovar o DNS; nenhum foi interrompido.')
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(recover_dns())
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as error:
+        print('Recuperação DNS não concluída: ' + str(error))
+        raise SystemExit(1)
+PY_DNS_RECOVERY
+}
+
 route_dev() {
     ip route get "$1" 2>/dev/null |
         awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}'
+}
+
+check_docker_dns() {
+    local containers container result
+    if ! command -v docker >/dev/null 2>&1; then
+        info "Docker indisponível; resolução nos contêineres não verificada."
+        return
+    fi
+    if ! containers=$(timeout 6 docker ps --format '{{.Names}}' 2>/dev/null); then
+        warn "Não foi possível verificar o DNS dos contêineres Docker."
+        STATUS_DOCKER="AVISO"
+        return
+    fi
+    while IFS= read -r container; do
+        [[ -n "$container" ]] || continue
+        timeout 6 docker exec "$container" getent ahostsv4 example.com >/dev/null 2>&1
+        result=$?
+        case "$result" in
+            0) ok "DNS operacional no contêiner $container." ;;
+            126|127) info "Contêiner $container sem getent disponível; DNS não verificado." ;;
+            *)
+                STATUS_DOCKER="FALHA"
+                fail "DNS não validado no contêiner $container. Após recuperar o DNS do sistema, pode ser necessário reiniciar esse serviço."
+                ;;
+        esac
+    done <<< "$containers"
 }
 
 tcp_test() {
@@ -161,6 +315,15 @@ printf 'VPN CORPORATIVA — DIAGNÓSTICO DE CONECTIVIDADE\n'
 printf 'Data: %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"
 printf '============================================================\n\n'
 
+printf '\n--- DNS DO SISTEMA ---\n'
+DNS_RESULT="$(recover_stale_f5_dns)"
+DNS_EXIT=$?
+case "$DNS_EXIT" in
+    0) ok "$DNS_RESULT" ;;
+    2) info "$DNS_RESULT" ;;
+    *) STATUS_INTERNET="FALHA"; fail "$DNS_RESULT" ;;
+esac
+
 VPN_IFACE=""
 if [[ -r /run/vpn/interface ]]; then
     CANDIDATE=$(< /run/vpn/interface)
@@ -244,6 +407,97 @@ if ip link show tailscale0 >/dev/null 2>&1; then
 else
     STATUS_TAILSCALE="INATIVO"
     warn "Tailscale não está ativo."
+fi
+
+printf '\n--- 1B. GATEWAY VPN PRINCIPAL ---\n'
+VPN_HOST=""
+VPN_PORT=""
+VPN_TRUSTED_CERT=""
+if [[ -r "$CONFIG_DIR/connection.conf" ]]; then
+    VPN_HOST=$(awk -F'=' '/^host[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$CONFIG_DIR/connection.conf")
+    VPN_PORT=$(awk -F'=' '/^port[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$CONFIG_DIR/connection.conf")
+    VPN_TRUSTED_CERT=$(awk -F'=' '/^trusted-cert[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "$CONFIG_DIR/connection.conf")
+fi
+
+printf '\nopenfortivpn:\n'
+if command -v openfortivpn >/dev/null 2>&1; then
+    OFVPNC_VER=$(openfortivpn --version 2>&1 | head -n1)
+    info "Versão: $OFVPNC_VER"
+else
+    STATUS_PRIMARY="FALHA"
+    fail "openfortivpn não encontrado."
+fi
+
+if [[ -z "$VPN_HOST" ]]; then
+    warn "Host do gateway não encontrado em connection.conf."
+else
+    printf '\nGateway: %s:%s\n' "${VPN_HOST}" "${VPN_PORT:-443}"
+    PORT="${VPN_PORT:-443}"
+
+    printf '\nConectividade TCP:\n'
+    if timeout 5 bash -c "exec 3<>/dev/tcp/$VPN_HOST/$PORT" 2>/dev/null; then
+        ok "Porta $PORT acessível em $VPN_HOST."
+    else
+        STATUS_PRIMARY="FALHA"
+        fail "Porta $PORT inacessível em $VPN_HOST."
+    fi
+
+    printf '\nHandshake TLS:\n'
+    if ! command -v openssl >/dev/null 2>&1; then
+        warn "openssl não encontrado; teste TLS ignorado."
+    else
+        TLS_OUTPUT=$(echo | timeout 10 openssl s_client -4 \
+            -connect "$VPN_HOST:$PORT" \
+            -noservername \
+            -verify 10 \
+            -verify_return_error \
+            -showcerts 2>&1) || true
+
+        if echo "$TLS_OUTPUT" | grep -q "BEGIN CERTIFICATE"; then
+            ok "Servidor apresentou certificado TLS."
+
+            VERIFY_CODE=$(echo "$TLS_OUTPUT" | grep -oP 'Verify return code:\s*\K[0-9]+' | tail -n1)
+            VERIFY_MSG=$(echo "$TLS_OUTPUT" | grep -oP 'Verify return code:\s*[0-9]+\s*\(\K[^)]+' | tail -n1)
+
+            if [[ "$VERIFY_CODE" == "0" ]]; then
+                ok "Validação CA: $VERIFY_MSG"
+            else
+                STATUS_PRIMARY="AVISO"
+                warn "Validação CA: $VERIFY_MSG (código $VERIFY_CODE)"
+            fi
+
+            CERT_SUBJECT=$(echo "$TLS_OUTPUT" | grep -E '^\s*[0-9]+ s:' | head -n1 | sed 's/.*s:\s*//')
+            CERT_ISSUER=$(echo "$TLS_OUTPUT" | grep -E '^\s+i:' | head -n1 | sed 's/.*i:\s*//')
+            if [[ -n "$CERT_SUBJECT" ]]; then
+                info "Subject: $CERT_SUBJECT"
+            fi
+            if [[ -n "$CERT_ISSUER" ]]; then
+                info "Emissor: $CERT_ISSUER"
+            fi
+
+            printf '\nFingerprint do certificado:\n'
+            CERT_TMPFILE=$(mktemp /tmp/vpn-diag-cert.XXXXXX)
+            echo "$TLS_OUTPUT" | sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' > "$CERT_TMPFILE"
+            if [[ -s "$CERT_TMPFILE" ]]; then
+                CERT_FINGERPRINT=$(openssl x509 -in "$CERT_TMPFILE" -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+                if [[ -n "$CERT_FINGERPRINT" ]]; then
+                    info "SHA-256: $CERT_FINGERPRINT"
+                    if [[ -n "$VPN_TRUSTED_CERT" ]]; then
+                        printf '\nComparação com trusted-cert:\n'
+                        if [[ "$CERT_FINGERPRINT" == "$VPN_TRUSTED_CERT" ]]; then
+                            ok "Fingerprint confere com trusted-cert configurado."
+                        else
+                            warn "Fingerprint NÃO confere com trusted-cert configurado."
+                        fi
+                    fi
+                fi
+            fi
+            rm -f "$CERT_TMPFILE"
+        else
+            STATUS_PRIMARY="FALHA"
+            fail "Servidor não apresentou certificado TLS."
+        fi
+    fi
 fi
 
 printf '\n--- 2. INTERNET E ROTA PADRÃO ---\n'
@@ -383,6 +637,8 @@ else
     STATUS_DOCKER="AVISO"
     warn "Nenhuma rota de bridge Docker encontrada."
 fi
+
+check_docker_dns
 
 printf '\n--- 6. VPN PRINCIPAL — ROTAS CORPORATIVAS ---\n'
 if [[ -z "$VPN_IFACE" ]]; then

@@ -175,6 +175,22 @@ class ConfigStoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "64 caracteres"):
                 config_store.validate_connection(invalid)
 
+    def test_replace_trusted_cert_requires_the_confirmed_current_pin(self):
+        initial = "a" * 64
+        replacement = "b" * 64
+        config_store.save_connection({
+            "host": "vpn.example.test",
+            "port": "443",
+            "username": "usuario",
+            "trusted-cert": initial,
+        })
+        config_store.replace_trusted_cert(initial, replacement)
+        values = config_store.read_key_values()
+        self.assertEqual(values["trusted-cert"], replacement)
+        self.assertEqual(values["host"], "vpn.example.test")
+        with self.assertRaisesRegex(ValueError, "mudou antes"):
+            config_store.replace_trusted_cert(initial, "c" * 64)
+
     def test_certificate_policies_are_explicit_and_legacy_is_default(self):
         base = {
             "host": "vpn.example.test",

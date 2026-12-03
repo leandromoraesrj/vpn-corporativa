@@ -26,6 +26,9 @@ class VpnDiagnoseSecondaryInterfaceTests(unittest.TestCase):
 
         source = (ROOT / "vpn-diagnose").read_text(encoding="utf-8")
         source = source.replace("/run/vpn/interface", str(self.primary_state))
+        resolver = self.root / "resolv.conf"
+        resolver.write_text("nameserver 192.0.2.53\n", encoding="utf-8")
+        source = source.replace("Path('/etc/resolv.conf')", f"Path({str(resolver)!r})")
         self.script = self.root / "vpn-diagnose"
         self.script.write_text(source, encoding="utf-8")
         self.script.chmod(0o755)
@@ -106,6 +109,7 @@ fi
         )
         self._write_command("timeout", "#!/bin/bash\nexit 0\n")
         self._write_command("ping", "#!/bin/bash\nexit 0\n")
+        self._write_command("docker", "#!/bin/bash\nexit 1\n")
 
         self.environment = os.environ.copy()
         self.environment.update(
