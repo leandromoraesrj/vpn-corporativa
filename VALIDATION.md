@@ -1,5 +1,22 @@
 # Registro de validação
 
+## Versão 1.1.5 — 02/12/2026
+
+- 230 testes aprovados, incluindo rejeição de CA sem confiança prévia,
+  remoção da raiz existente, PEM inválido, link simbólico, preservação do pin
+  e transporte selado do bundle até o consumidor simulado do openfortivpn.
+- Sintaxe Python em memória, Bash e conferência do diff aprovadas.
+- Observação TLS real com o hostname do certificado e a cadeia suplementar
+  retornou CA válida, nome válido, pin correspondente, validade aprovada,
+  zero avisos e nenhum fallback. Não houve autenticação ou reconexão de VPN
+  nesse teste.
+- Instalação 1.1.5 conferida contra o fonte, incluindo o bundle suplementar e
+  permissões dos helpers. O relatório novo do botão de diagnóstico confirmou
+  CA válida, hostname válido, pin correspondente e ausência de fallback/avisos
+  TLS. Os três avisos remanescentes se referiam à VPN principal desconectada
+  e a testes ignorados nesse estado; não eram avisos de certificado.
+- Não foi feita autenticação real na VPN principal após essa atualização.
+
 ## Versão 1.1.4 — 02/12/2026
 
 - 221 testes automatizados aprovados, incluindo recuperação de DNS residual,

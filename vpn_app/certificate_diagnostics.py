@@ -10,6 +10,7 @@ import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from .privileged_validation import sealed_ca_fd, verified_ca_bundle
 
 
 _FINGERPRINT_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -92,13 +93,12 @@ def _observe_tls(hostname: str, port: int, timeout: float) -> TLSObservation:
         "-verify_return_error",
         "-showcerts",
     ]
-    result = subprocess.run(
-        command,
-        input=b"",
-        capture_output=True,
-        timeout=timeout,
-        check=False,
-    )
+    with sealed_ca_fd(verified_ca_bundle()) as fd:
+        command.extend(['-CAfile', f'/proc/self/fd/{fd}'])
+        result = subprocess.run(
+            command, input=b'', capture_output=True, timeout=timeout,
+            check=False, pass_fds=(fd,),
+        )
     combined = result.stdout + b"\n" + result.stderr
     match = _PEM_RE.search(combined)
     if match is None:

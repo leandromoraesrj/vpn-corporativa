@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+import fcntl
 import ipaddress
 import os
 import re
 import stat
+import subprocess
 from pathlib import Path
 
 
@@ -26,6 +29,65 @@ CERTIFICATE_POLICIES = {
     "system-ca-with-pinned-fallback",
 }
 FINGERPRINT_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+SYSTEM_CA_FILE = Path('/etc/ssl/certs/ca-certificates.crt')
+SUPPLEMENTAL_CHAIN = Path('/usr/local/share/vpn/certificates/letsencrypt-yr-chain.pem')
+CERTIFICATE_PEM_RE = re.compile(rb'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', re.S)
+
+
+def verified_ca_bundle(chain_file: Path | None = None) -> bytes:
+    """Supply intermediates only after validating them to existing system roots."""
+    roots = SYSTEM_CA_FILE.read_bytes()
+    chain_file = SUPPLEMENTAL_CHAIN if chain_file is None else chain_file
+    if not chain_file.exists():
+        if chain_file.is_symlink():
+            raise ValueError('Cadeia suplementar é um link inválido.')
+        return roots
+    descriptor = os.open(chain_file, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 131072:
+            raise ValueError('Arquivo da cadeia suplementar inválido.')
+        with os.fdopen(descriptor, 'rb') as stream:
+            descriptor = -1
+            chain = stream.read(131073)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    certificates = CERTIFICATE_PEM_RE.findall(chain)
+    if not 1 <= len(certificates) <= 8 or CERTIFICATE_PEM_RE.sub(b'', chain).strip():
+        raise ValueError('A cadeia suplementar deve conter somente certificados PEM.')
+    with sealed_ca_fd(roots) as root_fd, sealed_ca_fd(chain) as fd:
+        for certificate in certificates:
+            result = subprocess.run(
+                ['openssl', 'verify', '-CAfile', f'/proc/self/fd/{root_fd}',
+                 '-no-CApath', '-no-CAstore',
+                 '-untrusted', f'/proc/self/fd/{fd}', '/dev/stdin'],
+                input=certificate, capture_output=True, timeout=5, pass_fds=(root_fd, fd),
+            )
+            if result.returncode:
+                raise ValueError('Cadeia suplementar não validada pelas raízes do sistema.')
+            decoded = subprocess.run(
+                ['openssl', 'x509', '-noout', '-text'], input=certificate,
+                capture_output=True, timeout=5,
+            )
+            if decoded.returncode or b'CA:TRUE' not in decoded.stdout:
+                raise ValueError('A cadeia suplementar contém certificado que não é CA.')
+    return roots.rstrip() + b'\n' + chain.strip() + b'\n'
+
+
+@contextmanager
+def sealed_ca_fd(content: bytes):
+    fd = os.memfd_create('vpn-ca-bundle', os.MFD_ALLOW_SEALING)
+    try:
+        view = memoryview(content)
+        while view:
+            view = view[os.write(fd, view):]
+        os.lseek(fd, 0, os.SEEK_SET)
+        fcntl.fcntl(fd, fcntl.F_ADD_SEALS,
+                    fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def normalize_certificate_policy(value: str | None) -> str:
@@ -269,6 +331,7 @@ def create_snapshots(connection: Path, routes: Path, hosts: Path, output: Path) 
     _private_write(output / "connection.conf", _connection_content(connection_values))
     _private_write(output / "routes.conf", "\n".join(route_values) + "\n")
     _private_write(output / "hosts.conf", "\n".join(host_values) + "\n")
+    _private_write(output / "ca-bundle.pem", verified_ca_bundle().decode('ascii'))
 
     # Valide novamente exatamente os snapshots que o helper consumirá.
     parse_connection(output / "connection.conf")
@@ -284,17 +347,25 @@ def validate_all(connection: Path, routes: Path, hosts: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--connection", type=Path, required=True)
-    parser.add_argument("--routes", type=Path, required=True)
-    parser.add_argument("--hosts", type=Path, required=True)
+    parser.add_argument('--ca-bundle', action='store_true')
+    parser.add_argument('--chain-file', type=Path)
+    parser.add_argument("--connection", type=Path)
+    parser.add_argument("--routes", type=Path)
+    parser.add_argument("--hosts", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
+        if args.ca_bundle:
+            import sys
+            sys.stdout.buffer.write(verified_ca_bundle(args.chain_file))
+            return
+        if args.chain_file is not None or not all((args.connection, args.routes, args.hosts)):
+            parser.error('Informe --connection, --routes e --hosts ou use --ca-bundle.')
         if args.output is None:
             validate_all(args.connection, args.routes, args.hosts)
         else:
             create_snapshots(args.connection, args.routes, args.hosts, args.output)
-    except (OSError, UnicodeError, ValueError) as exc:
+    except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Configuração inválida: {exc}\n")
 
 

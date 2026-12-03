@@ -1,11 +1,11 @@
 {
   "product": "VPN Corporativa",
-  "version": "1.1.4",
-  "display_version": "1.1.4",
+  "version": "1.1.5",
+  "display_version": "1.1.5",
   "channel": "production",
   "release_artifacts": {
-    "archive": "vpn-corporativa-v1.1.4.zip",
-    "checksum": "vpn-corporativa-v1.1.4.zip.sha256",
+    "archive": "vpn-corporativa-v1.1.5.zip",
+    "checksum": "vpn-corporativa-v1.1.5.zip.sha256",
     "stored_in_repository": false
   },
   "files": [
@@ -20,10 +20,13 @@
     "SECURITY.md",
     "VALIDATION.md",
     "auditar_vpn.sh",
+    "certificates/README.md",
+    "certificates/letsencrypt-yr-chain.pem",
     "examples/hosts.conf.example",
     "examples/routes.conf.example",
     "examples/secondary.conf.example",
     "install.sh",
+    "tests/test_certificate_chain.py",
     "tests/test_certificate_diagnostics.py",
     "tests/test_config_store.py",
     "tests/test_connection_transaction.py",

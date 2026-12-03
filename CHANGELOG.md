@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.5 — 2026-12-02
+
+- Intermediários públicos suplementares, validados contra as raízes atuais do
+  sistema antes do uso, compartilhados pela conexão e pelo diagnóstico.
+- Transporte do bundle CA por descritor de memória selado, com preservação
+  de hostname e fingerprint e sem alteração do repositório global de CAs.
+
 ## 1.1.4 — 2026-12-02
 
 - Adicionado fluxo de recuperação para rotação de certificado da VPN principal:

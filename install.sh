@@ -29,7 +29,7 @@ DESKTOP_DIR="$(sudo -u "$TARGET_USER" xdg-user-dir DESKTOP 2>/dev/null || true)"
 
 clear
 echo "============================================================"
-echo "CENTRO DE CONTROLE DA REDE E VPN 1.1.4 — PRODUÇÃO"
+echo "CENTRO DE CONTROLE DA REDE E VPN 1.1.5 — PRODUÇÃO"
 echo "============================================================"
 echo
 echo "Este instalador:"
@@ -124,6 +124,10 @@ install -m 755 "$SCRIPT_DIR/vpn-process-identity" /usr/local/libexec/vpn-process
 install -m 755 "$SCRIPT_DIR/vpn-openfortivpn.py" /usr/local/libexec/vpn-openfortivpn.py
 install -m 755 "$SCRIPT_DIR/vpn_app/privileged_validation.py" \
     /usr/local/libexec/vpn-privileged-validation.py
+install -d -m 755 /usr/local/share/vpn/certificates
+install -m 644 "$SCRIPT_DIR/certificates/letsencrypt-yr-chain.pem" \
+    /usr/local/share/vpn/certificates/letsencrypt-yr-chain.pem
+/usr/bin/python3 -I -E /usr/local/libexec/vpn-privileged-validation.py --ca-bundle >/dev/null
 install -m 644 "$SCRIPT_DIR/vpn.svg" /usr/local/share/icons/vpn.svg
 for state in gray yellow green red; do
     install -m 644 \
@@ -263,7 +267,7 @@ fi
 python3 -m py_compile "$APP_DIR/vpn.py" "$APP_DIR"/vpn_app/*.py
 
 echo
-echo "Centro de Controle da Rede e VPN 1.1.4 instalada com sucesso."
+echo "Centro de Controle da Rede e VPN 1.1.5 instalada com sucesso."
 echo "A auditoria específica está em:"
 echo "  $APP_DIR/auditar_vpn.sh"
 echo

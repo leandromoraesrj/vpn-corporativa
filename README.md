@@ -1,4 +1,4 @@
-# Centro de Controle da Rede e VPN 1.1.4
+# Centro de Controle da Rede e VPN 1.1.5
 
 Aplicação Linux para conexão a uma VPN corporativa com split tunneling, painel GTK,
 configuração integrada e diagnóstico de rede.
@@ -158,6 +158,26 @@ O perfil confirmado do `openfortivpn 1.21.0` é diagnosticado por IPv4, sem SNI
 e com a mesma semântica `X509_check_host` aplicada ao certificado da observação.
 Uma versão do cliente sem perfil comprovado resulta em aviso indeterminado, sem
 afirmar equivalência ou aceitar fallback automaticamente.
+
+### Cadeia suplementar sem nova confiança global
+
+O instalador inclui a cadeia pública YR2/Root YR da Let’s Encrypt em
+`/usr/local/share/vpn/certificates/letsencrypt-yr-chain.pem`. Antes do uso, cada
+certificado precisa validar contra as raízes atuais de
+`/etc/ssl/certs/ca-certificates.crt`; os intermediários não são aceitos como
+novas raízes independentes. Remover a raiz necessária do sistema também faz
+a validação da cadeia suplementar falhar.
+
+O helper de conexão cria um snapshot privado do bundle validado e o launcher
+o transfere ao `openfortivpn` por um descritor de memória selado (`ca-file`).
+O diagnóstico usa a mesma construção da cadeia. Não há alteração do repositório
+global de CAs nem download durante a conexão. O instalador preserva as
+configurações existentes; a escolha do hostname deve corresponder ao SAN do
+certificado e precisa ser validada antes de salvar. O fingerprint já configurado
+continua preservado. Isso permite tratar um gateway que omite intermediários,
+mantendo as verificações de validade e nome do servidor.
+
+Fontes e critérios da cadeia estão em `certificates/README.md`.
 
 ## Modelo de rede e limitações
 

@@ -194,7 +194,7 @@ check_docker_dns() {
 tcp_test() {
     local host="$1"
     local port="$2"
-    timeout 4 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null
+    timeout 4 bash -c 'exec 3<>"/dev/tcp/$1/$2"' bash "$host" "$port" 2>/dev/null
 }
 
 secondary_tunnel_type_is_valid() {
@@ -435,7 +435,7 @@ else
     PORT="${VPN_PORT:-443}"
 
     printf '\nConectividade TCP:\n'
-    if timeout 5 bash -c "exec 3<>/dev/tcp/$VPN_HOST/$PORT" 2>/dev/null; then
+    if tcp_test "$VPN_HOST" "$PORT"; then
         ok "Porta $PORT acessível em $VPN_HOST."
     else
         STATUS_PRIMARY="FALHA"
@@ -451,6 +451,7 @@ else
             -noservername \
             -verify 10 \
             -verify_return_error \
+            -CAfile <(/usr/bin/python3 -I -E /usr/local/libexec/vpn-privileged-validation.py --ca-bundle) \
             -showcerts 2>&1) || true
 
         if echo "$TLS_OUTPUT" | grep -q "BEGIN CERTIFICATE"; then

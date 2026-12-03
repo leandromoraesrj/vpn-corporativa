@@ -68,6 +68,7 @@ class UninstallSafetyTests(unittest.TestCase):
             "/usr/local/libexec/vpn-process-identity": str(self.libexec / "vpn-process-identity"),
             "/usr/local/libexec/vpn-privileged-validation.py": str(self.libexec / "validator.py"),
             "/usr/local/libexec/vpn-openfortivpn.py": str(self.libexec / "vpn-openfortivpn.py"),
+            "/usr/local/share/vpn": str(self.root / "shared-vpn"),
             "/usr/local/share/icons": str(self.icons),
             "/etc/sudoers.d/vpn": str(self.sudoers),
         }

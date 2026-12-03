@@ -106,7 +106,7 @@ class CertificateDiagnosticTests(unittest.TestCase):
             ),
             stderr=b"",
         )
-        with mock.patch.object(
+        with mock.patch.object(certificate_diagnostics, 'verified_ca_bundle', return_value=b'test-ca'), mock.patch.object(
             certificate_diagnostics.subprocess,
             "run",
             return_value=completed,
@@ -196,7 +196,7 @@ class CertificateDiagnosticTests(unittest.TestCase):
             stdout=b"-----BEGIN CERTIFICATE-----\nleaf-a\n-----END CERTIFICATE-----\n",
             stderr=b"verify error:num=20:unable to get local issuer certificate\n",
         )
-        with mock.patch.object(
+        with mock.patch.object(certificate_diagnostics, 'verified_ca_bundle', return_value=b'test-ca'), mock.patch.object(
             certificate_diagnostics.subprocess,
             "run",
             return_value=completed,

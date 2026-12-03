@@ -28,7 +28,7 @@ from . import (
 
 LOGGER = logging.getLogger(__name__)
 
-APP_VERSION = "1.1.4"
+APP_VERSION = "1.1.5"
 APP_NAME = "Centro de Controle da Rede e VPN"
 APP_ID = "br.local.vpncorporativa"
 CONNECT_HELPER = "/usr/local/libexec/vpn-connect"

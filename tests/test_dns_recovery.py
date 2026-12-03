@@ -238,5 +238,20 @@ fail() { echo "FAIL:$*"; }
                         self.assertIn('DNS não verificado', result.stdout)
 
 
+class TcpProbeArgumentSafetyTests(unittest.TestCase):
+    def test_gateway_arguments_are_not_evaluated_as_shell_code(self):
+        source = (ROOT / 'vpn-diagnose').read_text()
+        function = source[source.index('tcp_test() {'):].split('\n}\n', 1)[0] + '\n}\n'
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'executed'
+            result = subprocess.run(
+                ['bash', '-c', function + '\ntcp_test "$1" "$2"\n',
+                 'probe', '127.0.0.1', f'$(touch {marker})'],
+                capture_output=True, text=True, timeout=6,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(marker.exists())
+
+
 if __name__ == '__main__':
     unittest.main()

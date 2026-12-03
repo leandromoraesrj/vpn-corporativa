@@ -126,6 +126,8 @@ rm -f /usr/local/libexec/vpn-diagnose
 rm -f /usr/local/libexec/vpn-process-identity
 rm -f /usr/local/libexec/vpn-privileged-validation.py
 rm -f /usr/local/libexec/vpn-openfortivpn.py
+rm -f /usr/local/share/vpn/certificates/letsencrypt-yr-chain.pem
+rmdir /usr/local/share/vpn/certificates /usr/local/share/vpn 2>/dev/null || true
 rm -f /usr/local/share/icons/vpn.svg
 rm -f /usr/local/share/icons/vpn-corporativa-{gray,yellow,green,red}.svg
 rm -f /usr/local/share/icons/vpn-corporativa-{primary,secondary}.svg

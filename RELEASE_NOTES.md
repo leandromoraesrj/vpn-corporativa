@@ -1,12 +1,16 @@
-# Centro de Controle da Rede e VPN 1.1.4 — Recuperação de DNS
+# Centro de Controle da Rede e VPN 1.1.5 — Cadeia de certificados da VPN
 
-Esta versão recupera com segurança o DNS residual deixado pelo cliente F5
-após uma interrupção. O reparo é integrado ao botão **Executar diagnóstico
-geral**, preserva VPNs ativas e configurações personalizadas e verifica o DNS
-dos contêineres sem reiniciá-los automaticamente.
+Esta versão fornece intermediários públicos verificados para gateways que
+enviam uma cadeia incompleta. A confiança continua ancorada nas raízes atuais
+do Linux; conexão e diagnóstico usam a mesma cadeia. O fingerprint e a
+validação do nome do servidor são preservados. Não há instalação de CA global,
+download durante a conexão ou aceitação automática de certificados.
 
-Também incorpora a confirmação de rotação do certificado da VPN principal,
-com comparação do fingerprint no diagnóstico e reconexão após aceite explícito.
+## Alterações herdadas da versão 1.1.4
+
+- recuperação segura de DNS residual do F5 pelo diagnóstico geral;
+- verificação de DNS dos contêineres sem reinício automático;
+- confirmação de rotação do certificado e reconexão após aceite explícito.
 
 ## Alterações herdadas da versão 1.1.3
 

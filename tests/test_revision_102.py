@@ -39,12 +39,12 @@ class Revision102Tests(unittest.TestCase):
         self.assertIn('TARGET_GROUP="$(id -gn "$TARGET_USER")"', installer)
         self.assertNotIn('-g "$TARGET_USER"', installer)
         self.assertIn('Name=Rede e VPN', installer)
-        self.assertIn('CENTRO DE CONTROLE DA REDE E VPN 1.1.4 — PRODUÇÃO', installer)
+        self.assertIn('CENTRO DE CONTROLE DA REDE E VPN 1.1.5 — PRODUÇÃO', installer)
         self.assertEqual(installer.count('Version=1.0'), 2)
 
     def test_application_uses_release_version(self):
         app = (ROOT / "vpn_app/app.py").read_text(encoding="utf-8")
-        self.assertIn('APP_VERSION = "1.1.4"', app)
+        self.assertIn('APP_VERSION = "1.1.5"', app)
         self.assertIn('Gtk.Window(title="Centro de Controle da Rede e VPN")', app)
 
     def test_audit_uses_terminal_only_and_safe_user_fallback(self):
@@ -161,6 +161,7 @@ class Revision102Tests(unittest.TestCase):
 
     def test_public_sources_only_contain_approved_external_hosts(self):
         allowed_hosts = {
+            "letsencrypt.org",
             "api.ipify.org",
             "www.w3.org",
             "vpn.example.com",

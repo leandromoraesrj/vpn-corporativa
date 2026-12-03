@@ -62,6 +62,7 @@ do
 done
 
 section "PERMISSÕES"
+stat -c '%A %U:%G %n' /usr/local/share/vpn/certificates/letsencrypt-yr-chain.pem 2>/dev/null || true
 stat -c '%A %U:%G %n' \
     "$HOME_DIR/.config/vpn" \
     "$HOME_DIR/.config/vpn/"*.conf 2>/dev/null || true

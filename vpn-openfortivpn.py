@@ -49,7 +49,7 @@ def read_secret() -> str:
     return password
 
 
-def config_with_password(path: Path, password: str) -> bytes:
+def config_with_password(path: Path, password: str, ca_file: str = '') -> bytes:
     lines = path.read_text(encoding="utf-8").splitlines()
     if any(line.split("=", 1)[0].strip() == "password" for line in lines if "=" in line):
         raise ValueError("configuração insegura")
@@ -82,6 +82,10 @@ def config_with_password(path: Path, password: str) -> bytes:
     if "trusted-cert" in values:
         output_keys.append("trusted-cert")
     output = [f"{key} = {values[key]}" for key in output_keys]
+    if ca_file:
+        if not re.fullmatch(r'/proc/self/fd/[0-9]+', ca_file):
+            raise ValueError('Descritor CA inválido.')
+        output.append(f'ca-file = {ca_file}')
     return ("\n".join(output) + f"\npassword = {password}\n").encode("utf-8")
 
 
@@ -89,9 +93,34 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
     args = parser.parse_args()
+    ca_fd = -1
     try:
         password = read_secret()
-        content = config_with_password(args.config, password)
+        ca_path = args.config.with_name('ca-bundle.pem')
+        if ca_path.exists() or ca_path.is_symlink():
+            descriptor = os.open(ca_path, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                import stat
+                metadata = os.fstat(descriptor)
+                if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 1048576:
+                    raise ValueError('Snapshot CA inválido.')
+                with os.fdopen(descriptor, 'rb') as stream:
+                    descriptor = -1
+                    ca_content = stream.read(1048577)
+            finally:
+                if descriptor >= 0:
+                    os.close(descriptor)
+            ca_fd = os.memfd_create('vpn-ca-bundle', MFD_ALLOW_SEALING)
+            view = memoryview(ca_content)
+            while view:
+                view = view[os.write(ca_fd, view):]
+            os.lseek(ca_fd, 0, os.SEEK_SET)
+            fcntl.fcntl(ca_fd, F_ADD_SEALS,
+                        F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL)
+            os.set_inheritable(ca_fd, True)
+        content = config_with_password(
+            args.config, password, f'/proc/self/fd/{ca_fd}' if ca_fd >= 0 else '',
+        )
         fd = os.memfd_create("vpn-openfortivpn-config", MFD_ALLOW_SEALING)
         try:
             view = memoryview(content)
@@ -114,6 +143,9 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print(f"Falha ao preparar a conexão: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if ca_fd >= 0:
+            os.close(ca_fd)
     return 1
 
 

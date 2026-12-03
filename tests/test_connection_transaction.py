@@ -106,6 +106,7 @@ verify_process_identity() {
             "args = sys.argv\n"
             "out = pathlib.Path(args[args.index('--output') + 1])\n"
             "out.mkdir(parents=True, exist_ok=True)\n"
+            "(out / 'ca-bundle.pem').write_text('fixture CA bundle')\n"
             "for option, name in [('--connection', 'connection.conf'), "
             "('--routes', 'routes.conf'), ('--hosts', 'hosts.conf')]:\n"
             "    shutil.copyfile(args[args.index(option) + 1], out / name)\n",
@@ -120,6 +121,9 @@ verify_process_identity() {
             "[[ $(readlink \"$2\") == /memfd:vpn-openfortivpn-config* ]] || exit 65\n"
             "IFS= read -r expected <&\"$EXPECTED_CANARY_FD\"\n"
             "config=\"$(<\"$2\")\"\n"
+            "ca_file=$(awk -F ' = ' '$1 == \"ca-file\" {print $2}' <<< \"$config\")\n"
+            "[[ $(readlink \"$ca_file\") == /memfd:vpn-ca-bundle* ]] || exit 68\n"
+            "[[ $(<\"$ca_file\") == 'fixture CA bundle' ]] || exit 69\n"
             "password=\"${config##*$'\\npassword = '}\"\n"
             "[[ $password == \"$expected\" ]] || exit 66\n"
             "[[ \"$config\" == *$'\\npassword = '\"$password\" ]] || exit 67\n"
